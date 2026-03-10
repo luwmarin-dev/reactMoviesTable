@@ -1,11 +1,26 @@
 import React, { Component } from 'react';
+import MoviesTable from './moviesTable';
 import { getMovies } from "../services/fakeMovieService";
-import Like from './common/like';
+import ListGroup from './common/listGroup';
+import Pagination from './common/pagination';
+import { paginate } from '../utils/paginate';
+import { getGenres } from '../services/fakeGenreService';
+import _ from 'lodash';
 
 class Movies extends Component {
     state = {  
-        movies: getMovies()
+        movies: [],
+        pageSize: 3,
+        currentPage:1,
+        genres: [],
+        sortColumn: {path: 'title', order: 'asc'}
     } 
+
+    componentDidMount(){
+        const genres = [{_id: "", name: "All Genres"}, ...getGenres()]
+        this.setState({movies: getMovies(), genres})
+    }
+
     handleDelete = (movie) => {
         const movies = this.state.movies.filter(m => m._id !== movie._id)
         this.setState({movies})
@@ -18,40 +33,56 @@ class Movies extends Component {
         movies[index].liked = !movies[index].liked;
         this.setState({movies})
     }
+ 
+    handlePageChange = page =>{
+        this.setState({currentPage:page})
+    }
+
+    handleGenreSelect = genre => {
+        this.setState({selectedGenre: genre, currentPage:1})
+    }
+
+    handleSort = sortColumn =>{
+
+        this.setState({sortColumn});
+    }
+
+    getPagedData = () =>{
+        const {pageSize, currentPage, selectedGenre,sortColumn,movies:allMovies} = this.state;
+
+        const filtered = selectedGenre && selectedGenre._id
+        ? allMovies.filter(m => m.genre._id === selectedGenre._id) 
+        : allMovies;
+
+        const sorted = _.orderBy(filtered,[sortColumn.path],[sortColumn.order]);
+        
+        const movies = paginate(sorted, currentPage , pageSize);
+        return {totalCount: filtered.length, data: movies};
+    }
+
     render() { 
         const {length: count} = this.state.movies;
+        const {pageSize, currentPage,sortColumn} = this.state;
         if(count===0) return <p>No movies in the database.</p>
 
+        const {totalCount, data:movies} = this.getPagedData();
         return (
-            <React.Fragment>
-            <p>Showing {count} movies in the database.</p>
-            <table>
-                <thead>
-                    <tr> 
-                        <th>Title</th>
-                        <th>Genre</th>
-                        <th>Stock</th>
-                        <th>Rate</th>
-                        <th/>
-                        <th/>
-                    </tr>
-                </thead>
-                <tbody>
-                    {this.state.movies.map(movie=>
-                    <tr key={movie._id}>
-                        <td>{movie.title}</td>
-                        <td>{movie.genre.name}</td>
-                        <td>{movie.numberInStock}</td>
-                        <td>{movie.dailyRentalRate}</td>
-                        <td><button  onClick={()=>this.handleDelete(movie)} className="btn btn-danger btn-sm">Delete</button></td>
-                        <td><Like liked={movie.liked} onClick={()=>this.handleLike(movie)} /></td>
-                    
-                    </tr>
-                    )}
-                    
-                </tbody>
-            </table>
-            </React.Fragment>
+            <div className='row'>
+
+            <div className="genres col-3 p-1">
+                <ListGroup
+                selectedItem={this.state.selectedGenre}
+                 items={this.state.genres}
+                 onItemSelect={this.handleGenreSelect}
+                 />
+            </div>
+            <div className="col">
+
+            <p>Showing {totalCount} movies in the database.</p>
+            <MoviesTable movies={movies} sortColumn={sortColumn} onDelete={this.handleDelete} onLike={this.handleLike} onSort={this.handleSort}/>
+            <Pagination currentPage={currentPage} itemsCount={totalCount} pageSize={pageSize} onPageChange={this.handlePageChange}/>
+            </div>
+            </div>
         );
     }
 }
